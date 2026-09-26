@@ -89,6 +89,195 @@ const getFilterFromRange = (range, startDate, endDate) => {
     return { $gte: since, $lte: until };
 };
 
+// @desc    Get recent alerts
+// @route   GET /api/v1/monitoring/alerts
+// @access  Private
+const getAlerts = asyncHandler(async (req, res) => {
+    const { status, severity, deviceId, limit = 50, page = 1 } = req.query;
+    
+    // Build query
+    const query = { organization: req.user.organization };
+    if (status) {
+        const statuses = status.split(',');
+        const queryConditions = [{ status: { $in: statuses } }];
+        
+        // Handling older data missing the 'status' field
+        if (statuses.includes('NEW')) {
+            queryConditions.push({ status: { $exists: false }, acknowledged: false });
+        }
+        if (statuses.includes('ACKNOWLEDGED')) {
+            queryConditions.push({ status: { $exists: false }, acknowledged: true });
+        }
+        
+        query.$or = queryConditions;
+    }
+    if (severity) query.severity = severity;
+    if (deviceId) query.device = deviceId;
+
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+
+    const alerts = await Alert.find(query)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(parseInt(limit))
+        .populate('acknowledgedBy', 'name email')
+        .populate('resolvedBy', 'name email');
+
+    const total = await Alert.countDocuments(query);
+
+    const now = Date.now();
+    const formattedAlerts = alerts.map(a => {
+        const diff = now - new Date(a.createdAt).getTime();
+        let timeAgo;
+        if (diff < 60000) timeAgo = 'just now';
+        else if (diff < 3600000) timeAgo = `${Math.floor(diff / 60000)} min ago`;
+        else if (diff < 86400000) timeAgo = `${Math.floor(diff / 3600000)} hour${Math.floor(diff / 3600000) > 1 ? 's' : ''} ago`;
+        else timeAgo = `${Math.floor(diff / 86400000)} day${Math.floor(diff / 86400000) > 1 ? 's' : ''} ago`;
+
+        return {
+            _id: a._id,
+            device: a.deviceName,
+            deviceIp: a.deviceIp,
+            metric: a.metric,
+            metric_value: a.metric_value,
+            message: a.message,
+            severity: a.severity,
+            status: a.status,
+            time: timeAgo,
+            acknowledged: a.status === 'ACKNOWLEDGED' || a.status === 'RESOLVED' || a.status === 'CLOSED', // legacy boolean
+            duplicate_count: a.duplicate_count || 0,
+            acknowledgedBy: a.acknowledgedBy ? a.acknowledgedBy.name : null,
+            createdAt: a.createdAt,
+            updatedAt: a.updatedAt
+        };
+    });
+
+    res.json({ success: true, alerts: formattedAlerts, total, page: parseInt(page), pages: Math.ceil(total / limit) });
+});
+
+// @desc    Acknowledge an alert
+// @route   PUT /api/v1/monitoring/alerts/:id/acknowledge
+// @access  Private
+const acknowledgeAlert = asyncHandler(async (req, res) => {
+    const alert = await Alert.findOneAndUpdate(
+        { _id: req.params.id, organization: req.user.organization },
+        { 
+            status: 'ACKNOWLEDGED', 
+            acknowledgedBy: req.user._id,
+            // legacy acknowledged update handled by pre-save or directly updated here just in case wrapper avoids pre-save hook
+            acknowledged: true 
+        },
+        { new: true }
+    ).populate('acknowledgedBy', 'name');
+
+    if (!alert) {
+        res.status(404);
+        throw new Error('Alert not found');
+    }
+
+    await logActivity({
+        req,
+        action: 'Acknowledge Alert',
+        target: alert.message,
+        result: 'Success'
+    });
+
+    // Fire real-time event
+    const io = socketIO.getIO();
+    if (io) {
+        io.emit('alert_updated', { action: 'STATUS_CHANGED', data: alert });
+    }
+
+    res.json({ success: true, alert });
+});
+
+// @desc    Resolve an alert
+// @route   PUT /api/v1/monitoring/alerts/:id/resolve
+// @access  Private
+const resolveAlert = asyncHandler(async (req, res) => {
+    const alert = await Alert.findOneAndUpdate(
+        { _id: req.params.id, organization: req.user.organization },
+        { 
+            status: 'RESOLVED', 
+            resolvedBy: req.user._id,
+            resolvedAt: new Date(),
+            acknowledged: true // legacy sync
+        },
+        { new: true }
+    );
+
+    if (!alert) {
+        res.status(404);
+        throw new Error('Alert not found');
+    }
+
+    await logActivity({
+        req,
+        action: 'Resolve Alert',
+        target: alert.message,
+        result: 'Success'
+    });
+
+    // Fire real-time event
+    const io = socketIO.getIO();
+    if (io) {
+        io.emit('alert_updated', { action: 'STATUS_CHANGED', data: alert });
+    }
+
+    res.json({ success: true, alert });
+});
+
+// @desc    Partially update an alert status
+// @route   PATCH /api/v1/monitoring/alerts/:id
+// @access  Private
+const updateAlertStatus = asyncHandler(async (req, res) => {
+    const { status } = req.body;
+    const validStatuses = ['NEW', 'ACKNOWLEDGED', 'RESOLVED', 'CLOSED'];
+
+    if (!status || !validStatuses.includes(status)) {
+        res.status(400);
+        throw new Error(`Invalid status. Allowed values: ${validStatuses.join(', ')}`);
+    }
+
+    const updateFields = {
+        status,
+        acknowledged: status === 'ACKNOWLEDGED' || status === 'RESOLVED' || status === 'CLOSED',
+    };
+
+    if (status === 'ACKNOWLEDGED') {
+        updateFields.acknowledgedBy = req.user._id;
+    }
+    if (status === 'RESOLVED') {
+        updateFields.resolvedBy = req.user._id;
+        updateFields.resolvedAt = new Date();
+    }
+
+    const alert = await Alert.findOneAndUpdate(
+        { _id: req.params.id, organization: req.user.organization },
+        updateFields,
+        { new: true, runValidators: true }
+    ).populate('acknowledgedBy', 'name');
+
+    if (!alert) {
+        res.status(404);
+        throw new Error('Alert not found');
+    }
+
+    await logActivity({
+        req,
+        action: `Alert Status -> ${status}`,
+        target: alert.message,
+        result: 'Success'
+    });
+
+    const io = socketIO.getIO();
+    if (io) {
+        io.emit('alert_updated', { action: 'STATUS_CHANGED', data: alert });
+    }
+
+    res.json({ success: true, alert });
+});
+
 // @desc    Get single device details
 // @route   GET /api/v1/monitoring/devices/:id
 // @access  Private
@@ -163,8 +352,71 @@ const getDeviceMetrics = asyncHandler(async (req, res) => {
     });
 });
 
+// @desc    Bulk update alerts
+// @route   PUT /api/v1/monitoring/alerts/bulk
+// @access  Private
+const bulkUpdateAlerts = asyncHandler(async (req, res) => {
+    const { ids, status } = req.body;
+
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        res.status(400);
+        throw new Error('Please provide an array of alert IDs');
+    }
+
+    if (!['ACKNOWLEDGED', 'RESOLVED'].includes(status)) {
+        res.status(400);
+        throw new Error('Invalid status. Use ACKNOWLEDGED or RESOLVED');
+    }
+
+    const organization = req.user.organization;
+    const updateData = { status };
+
+    if (status === 'ACKNOWLEDGED') {
+        updateData.acknowledgedBy = req.user._id;
+        updateData.acknowledged = true;
+    } else if (status === 'RESOLVED') {
+        updateData.resolvedBy = req.user._id;
+        updateData.resolvedAt = new Date();
+        updateData.acknowledged = true;
+    }
+
+    const result = await Alert.updateMany(
+        { _id: { $in: ids }, organization },
+        { $set: updateData }
+    );
+
+    // Fetch updated alerts to emit socket events (or just emit the action)
+    const updatedAlerts = await Alert.find({ _id: { $in: ids } }).populate('acknowledgedBy resolvedBy', 'name');
+
+    // Fire real-time events for each alert
+    const io = socketIO.getIO();
+    if (io) {
+        updatedAlerts.forEach(alert => {
+            io.emit('alert_updated', { action: 'STATUS_CHANGED', data: alert });
+        });
+    }
+
+    await logActivity({
+        req,
+        action: `Bulk ${status.toLowerCase()} Alerts`,
+        target: `${ids.length} alerts`,
+        result: 'Success'
+    });
+
+    res.json({
+        success: true,
+        count: result.modifiedCount,
+        message: `Successfully updated ${result.modifiedCount} alerts`
+    });
+});
+
 module.exports = {
     getMonitoredDevices,
     getDeviceById,
     getDeviceMetrics,
+    getAlerts,
+    acknowledgeAlert,
+    resolveAlert,
+    updateAlertStatus,
+    bulkUpdateAlerts,
 };
