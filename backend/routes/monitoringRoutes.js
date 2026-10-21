@@ -14,6 +14,9 @@ const {
     resolveAlert,
     updateAlertStatus,
     bulkUpdateAlerts,
+    getTopologyData,
+    getPredictionData,
+    getAIAnalysis,
 } = require('../controllers/monitoringController');
 const { protect } = require('../middleware/authMiddleware');
 
@@ -31,5 +34,8 @@ router.put('/alerts/bulk', protect, bulkUpdateAlerts);
 router.put('/alerts/:id/acknowledge', protect, acknowledgeAlert);
 router.put('/alerts/:id/resolve', protect, resolveAlert);
 router.patch('/alerts/:id', protect, updateAlertStatus);
+router.get('/topology', protect, getTopologyData);
+router.get('/prediction', protect, getPredictionData);
+router.get('/devices/:id/ai-analysis', protect, getAIAnalysis);
 
 module.exports = router;
