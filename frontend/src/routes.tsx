@@ -3,6 +3,9 @@ import { SignUpPage } from "./pages/SignUpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { DevicesPage } from "./pages/DevicesPage";
+import { DeviceDetailsPage } from "./pages/DeviceDetailsPage";
+import { AlertsPage } from "./pages/AlertsPage";
 import { UserManagementPage } from "./pages/UserManagementPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { AuditLogsPage } from "./pages/AuditLogsPage";
@@ -60,6 +63,9 @@ export const router = createBrowserRouter([
             </ProtectedRoute>
         ),
         children: [
+            { path: "devices", Component: DevicesPage },
+            { path: "devices/:deviceId", Component: DeviceDetailsPage },
+            { path: "alerts", Component: AlertsPage },
             { path: "users", Component: UserManagementPage },
             { path: "settings", Component: SettingsPage },
             { path: "audit", Component: AuditLogsPage },

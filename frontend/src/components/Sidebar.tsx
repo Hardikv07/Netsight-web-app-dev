@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   Network,
+  Bell,
   Users,
   Settings,
   FileText,
@@ -10,6 +11,8 @@ import {
 import { useState } from 'react';
 
 const navigation = [
+  { name: 'Devices', href: '/app/devices', icon: Network },
+  { name: 'Alerts', href: '/app/alerts', icon: Bell },
   { name: 'Users', href: '/app/users', icon: Users },
   { name: 'Settings', href: '/app/settings', icon: Settings },
   { name: 'Audit Logs', href: '/app/audit', icon: FileText },
