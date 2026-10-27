@@ -1,8 +1,10 @@
 import { createBrowserRouter } from "react-router-dom";
+import { DocumentationPage } from "./pages/DocumentationPage";
 import { SignUpPage } from "./pages/SignUpPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
+import { SetupWizard } from "./pages/SetupWizard";
 import { DevicesPage } from "./pages/DevicesPage";
 import { DeviceDetailsPage } from "./pages/DeviceDetailsPage";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -15,6 +17,10 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { PublicRoute } from "./components/PublicRoute";
 
 export const router = createBrowserRouter([
+    {
+        path: "/docs",
+        element: <DocumentationPage />,
+    },
     {
         path: "/signup",
         element: (
@@ -53,6 +59,14 @@ export const router = createBrowserRouter([
             <PublicRoute>
                 <ResetPasswordPage />
             </PublicRoute>
+        ),
+    },
+    {
+        path: "/setup",
+        element: (
+            <ProtectedRoute>
+                <SetupWizard />
+            </ProtectedRoute>
         ),
     },
     {
