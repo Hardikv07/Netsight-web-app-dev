@@ -1,0 +1,373 @@
+{
+  "info": {
+    "name": "NetSight API Collection",
+    "_postman_id": "a7e92c34-6a1f-4e8a-9c5d-112233445566",
+    "description": "Complete REST API test suite for NetSight (MERN Network Observability Platform) covering GET, POST, PUT, PATCH, DELETE, JWT authentication, agent key auth, query/route params, and negative/error test cases.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "serverUrl", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "deviceId", "value": "" },
+    { "key": "alertId", "value": "" },
+    { "key": "agentId", "value": "" },
+    { "key": "agentKey", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01. Health & Static Assets",
+      "item": [
+        {
+          "name": "GET API Root Health Check (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{serverUrl}}/" }
+        },
+        {
+          "name": "GET Static API Info Page via express.static (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{serverUrl}}/static/api-info.html" }
+        },
+        {
+          "name": "GET Unknown Route - 404 Not Found (Error Case)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404)); pm.test('Has error message', () => pm.expect(pm.response.json().message).to.include('Not Found'));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/nonexistent-endpoint" }
+        }
+      ]
+    },
+    {
+      "name": "02. Authentication",
+      "item": [
+        {
+          "name": "POST Register - Missing Fields (400 Invalid Input)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"incomplete@example.com\"\n}" },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Register Admin User (201)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201 or 400 if exists', () => pm.expect([201, 400]).to.include(pm.response.code));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Admin Demo\",\n  \"email\": \"admin@netsight-demo.com\",\n  \"password\": \"StrongPass123!\",\n  \"organizationName\": \"DemoOrg\"\n}" },
+            "url": "{{baseUrl}}/auth/register"
+          }
+        },
+        {
+          "name": "POST Login - Wrong Password (401 Auth Failure)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@netsight-demo.com\",\n  \"password\": \"WrongPassword!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login Success (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200)); const data = pm.response.json(); if (data.token) pm.collectionVariables.set('token', data.token);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@netsight-demo.com\",\n  \"password\": \"StrongPass123!\"\n}" },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User Profile - No Token (401 Unauthorized)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": { "method": "GET", "url": "{{baseUrl}}/auth/me" }
+        },
+        {
+          "name": "GET Current User Profile (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Users (Admin CRUD + PATCH)",
+      "item": [
+        {
+          "name": "GET All Users (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "POST Create User (201)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201)); const d = pm.response.json(); if (d.user?._id) pm.collectionVariables.set('userId', d.user._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Test Engineer\",\n  \"email\": \"engineer@netsight-demo.com\",\n  \"password\": \"EngineerPass123!\",\n  \"role\": \"engineer\"\n}" },
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "PUT Update User (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Updated Engineer\",\n  \"role\": \"engineer\"\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        },
+        {
+          "name": "PATCH Toggle User Status (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"isActive\": false\n}" },
+            "url": "{{baseUrl}}/users/{{userId}}/status"
+          }
+        },
+        {
+          "name": "PATCH Toggle User Status - Missing Body (400 Invalid Input)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/users/{{userId}}/status"
+          }
+        },
+        {
+          "name": "DELETE User (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/users/{{userId}}"
+          }
+        },
+        {
+          "name": "DELETE Non-Existent User (404 Not Found)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/users/000000000000000000000000"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Devices (CRUD + PATCH + Query Params)",
+      "item": [
+        {
+          "name": "GET Devices with Filter & Sort Query Params (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/devices?status=Online&sortBy=createdAt&order=desc"
+          }
+        },
+        {
+          "name": "POST Add Device (201)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201)); const d = pm.response.json(); if (d.devices?.[0]?._id) pm.collectionVariables.set('deviceId', d.devices[0]._id);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"devices\": [\n    {\n      \"ip\": \"192.168.1.250\",\n      \"mac\": \"AA:BB:CC:DD:EE:FF\",\n      \"name\": \"Core-Router-Demo\",\n      \"type\": \"Router\",\n      \"status\": \"Online\"\n    }\n  ]\n}" },
+            "url": "{{baseUrl}}/devices/add"
+          }
+        },
+        {
+          "name": "PATCH Update Device Metadata (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Core-Router-Renamed\",\n  \"location\": \"Server Room A\"\n}" },
+            "url": "{{baseUrl}}/devices/{{deviceId}}"
+          }
+        },
+        {
+          "name": "PATCH Update Device - Empty Body (400 Invalid Input)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/devices/{{deviceId}}"
+          }
+        },
+        {
+          "name": "DELETE Device (200)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/devices/{{deviceId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Monitoring, Alerts & AI Analysis",
+      "item": [
+        {
+          "name": "GET Dashboard Stats (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/monitoring/dashboard?range=24h"
+          }
+        },
+        {
+          "name": "GET Monitored Devices with Query Params (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/monitoring/devices?sortBy=latency&order=desc"
+          }
+        },
+        {
+          "name": "GET Alerts with Pagination & Filtering (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/monitoring/alerts?page=1&limit=10"
+          }
+        },
+        {
+          "name": "PATCH Update Alert Status (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"ACKNOWLEDGED\"\n}" },
+            "url": "{{baseUrl}}/monitoring/alerts/{{alertId}}"
+          }
+        },
+        {
+          "name": "GET Topology Data (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/monitoring/topology"
+          }
+        },
+        {
+          "name": "GET AI Device Analysis - Gemini API (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/monitoring/devices/{{deviceId}}/ai-analysis"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Settings, Agent Keys & Audit Logs",
+      "item": [
+        {
+          "name": "GET Settings (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/settings"
+          }
+        },
+        {
+          "name": "PUT Update Settings (200)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"latencyThreshold\": 75,\n  \"cpuThreshold\": 85\n}" },
+            "url": "{{baseUrl}}/settings"
+          }
+        },
+        {
+          "name": "POST Generate Agent Key (201)",
+          "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d.agentId) pm.collectionVariables.set('agentId', d.agentId); if (d.agentKey) pm.collectionVariables.set('agentKey', d.agentKey);"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Postman Test Agent\"\n}" },
+            "url": "{{baseUrl}}/settings/agent-key"
+          }
+        },
+        {
+          "name": "POST Validate Agent Key - Invalid Key (401)",
+          "event": [{ "listen": "test", "script": { "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"], "type": "text/javascript" } }],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Agent-Key", "value": "invalid_key" }],
+            "url": "{{baseUrl}}/agent/validate"
+          }
+        },
+        {
+          "name": "POST Validate Agent Key (200)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Agent-Key", "value": "{{agentKey}}" }],
+            "url": "{{baseUrl}}/agent/validate"
+          }
+        },
+        {
+          "name": "DELETE Revoke Agent Key (200)",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/settings/agent-key/{{agentId}}"
+          }
+        },
+        {
+          "name": "GET Audit Logs with Search, Filter & Pagination (200)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "url": "{{baseUrl}}/audit?page=1&limit=10&resultFilter=Success&sortBy=createdAt&order=desc"
+          }
+        }
+      ]
+    }
+  ]
+}
