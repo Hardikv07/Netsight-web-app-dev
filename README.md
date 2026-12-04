@@ -422,7 +422,7 @@ Runs local control panel at: `http://localhost:9090`
 The frontend uses:
 
 - `http://localhost:5000/api/v1` in development
-- `https://netsight.online/api/v1` in production
+- `https://netsight.54.221.181.187.sslip.io/app` in production
 
 So if you deploy the backend elsewhere, update the frontend API config accordingly.
 
